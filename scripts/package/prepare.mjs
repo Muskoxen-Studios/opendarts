@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setupVoices } from '../setup-voices.mjs';
 
 /**
  * Stage a self-contained app directory for electron-builder.
@@ -40,7 +41,7 @@ const BACKEND_PACKAGES = ['schema', 'engine', 'stats', 'bridge', 'server', 'fake
  * Listed here rather than derived, so that adding a dependency to a backend
  * package is a deliberate decision about what ships in the installer.
  */
-const RUNTIME_DEPENDENCIES = { ws: '^8.18.0', zod: '^3.24.1', 'electron-updater': '^6.3.9' };
+const RUNTIME_DEPENDENCIES = { ws: '^8.18.0', zod: '^3.24.1', 'electron-updater': '^6.3.9', 'sherpa-onnx-node': '1.13.8' };
 
 const log = (...args) => console.log('[prepare]', ...args);
 
@@ -200,6 +201,9 @@ async function stage() {
 
   await cp(join(REPO, 'packages/frontend/dist'), join(OUT, 'packages/frontend/dist'), { recursive: true });
 
+  const voiceModel = await setupVoices();
+  await cp(voiceModel, join(OUT, 'runtime', 'kokoro-int8-multi-lang-v1_0'), { recursive: true });
+
   // The detector bundle includes Python, dependencies and the selected checkpoint.
   await cp(join(REPO, 'build/detector-runtime/darts-detector'), join(OUT, 'runtime/detector'), { recursive: true, verbatimSymlinks: true });
   await mkdir(join(OUT, 'services/detector'), { recursive: true });
@@ -279,8 +283,13 @@ async function verify(version) {
     [
       "const { segmentValue } = await import('@darts/schema');",
       "const { toRawCoords } = await import('@darts/fakeboard');",
+      "const { synthesizeSpeech } = await import('./packages/server/src/speech.ts');",
       "if (segmentValue({ number: 20, ring: 'TRIPLE' }) !== 60) throw new Error('engine maths is wrong');",
       "if (toRawCoords({ number: 20, ring: 'TRIPLE' }).y <= 0) throw new Error('20 is not at the top');",
+      "for (const voice of ['george', 'bella']) {",
+      "  const wave = await synthesizeSpeech({ voice, delivery: 'normal', text: 'You require forty.' });",
+      "  if (!wave || wave.length <= 44 || wave.toString('ascii', 0, 4) !== 'RIFF') throw new Error(`Invalid ${voice} audio`);",
+      "}",
       "console.log('ok');",
     ].join('\n'),
   );

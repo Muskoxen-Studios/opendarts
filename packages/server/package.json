@@ -7,9 +7,10 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@darts/schema": "*",
     "@darts/engine": "*",
+    "@darts/schema": "*",
     "@darts/stats": "*",
+    "sherpa-onnx-node": "1.13.8",
     "ws": "^8.22.2"
   }
 }

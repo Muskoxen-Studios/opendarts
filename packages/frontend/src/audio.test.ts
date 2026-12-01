@@ -30,7 +30,7 @@ describe('announcer decisions', () => {
     ];
     const next = view();
     expect(planAudio(view({ activePlayerId: 'bob', awaitingTakeout: true }), next, [], profiles).words)
-      .toEqual(["Ah-lees's Turn", 'You require 40.']);
+      .toEqual(["Ah-lees's turn", 'You require 40.']);
     expect(next.players[0]!.name).toBe('Alice');
     expect(planAudio(next, next, [{ type: 'throw.recorded', playerId: 'alice', dartIndex: 0, value: 20 }], profiles).words)
       .toEqual([]);
@@ -38,7 +38,12 @@ describe('announcer decisions', () => {
   it.each([null, '', '  '])('falls back to the handle for a phonetic name of %s', phoneticName => {
     const next = view({ gameType: 'cricket' });
     expect(planAudio(view({ activePlayerId: 'bob' }), next, [], [{ id: 'alice', name: 'Alice', phoneticName }]).words)
-      .toEqual(["Alice's Turn"]);
+      .toEqual(["Alice's turn"]);
+  });
+  it('uses the possessive after an all-caps handle in a live turn call', () => {
+    const next = view({ gameType: 'cricket' });
+    const profiles = [{ id: 'alice', name: 'ALICE', phoneticName: null }];
+    expect(planAudio(view({ activePlayerId: 'bob' }), next, [], profiles).words).toEqual(["alice's turn"]);
   });
   it('waits for takeout and stays silent for completed matches and reconnects', () => {
     const profiles = [{ id: 'alice', name: 'Alice', phoneticName: 'Ah-lees' }];
@@ -48,17 +53,17 @@ describe('announcer decisions', () => {
     expect(planAudio(null, view(), [], profiles).words).toEqual([]);
   });
   it('calls a legal checkout at match start and after takeout, once per turn', () => {
-    expect(planAudio(null, view(), [{ type: 'match.started' }]).words).toEqual(["Alice's Turn", 'You require 40.']);
-    expect(planAudio(view({ awaitingTakeout: true }), view(), []).words).toEqual(["Alice's Turn", 'You require 40.']);
+    expect(planAudio(null, view(), [{ type: 'match.started' }]).words).toEqual(["Alice's turn", 'You require 40.']);
+    expect(planAudio(view({ awaitingTakeout: true }), view(), []).words).toEqual(["Alice's turn", 'You require 40.']);
     expect(planAudio(view(), view(), []).words).toEqual([]);
   });
   it('does not guess checkouts from a score or announce during takeout', () => {
     const bogey = view();
     bogey.players[0]!.checkout = null;
     bogey.players[0]!.score = 169;
-    expect(planAudio(null, bogey, [{ type: 'match.started' }]).words).toEqual(["Alice's Turn"]);
+    expect(planAudio(null, bogey, [{ type: 'match.started' }]).words).toEqual(["Alice's turn"]);
     expect(planAudio(null, view({ awaitingTakeout: true }), [{ type: 'match.started' }]).words).toEqual([]);
-    expect(planAudio(null, view({ gameType: 'gotcha' }), [{ type: 'match.started' }]).words).toEqual(["Alice's Turn"]);
+    expect(planAudio(null, view({ gameType: 'gotcha' }), [{ type: 'match.started' }]).words).toEqual(["Alice's turn"]);
   });
   it('announces completed totals, including zero, rather than each dart', () => {
     expect(planAudio(view(), view(), [{ type: 'throw.recorded', playerId: 'alice', dartIndex: 0, value: 60 }]).words).toEqual([]);
@@ -131,7 +136,7 @@ describe('announcer decisions', () => {
     expect(planAudio(view({ gameType: 'golf', activePlayerId: 'bob' }), view({ gameType: 'golf', leg: 2 }), [
       { type: 'turn.completed', playerId: 'bob', total: 2, darts: 1, busted: false },
       { type: 'leg.won', playerId: 'alice', darts: 20 },
-    ])).toMatchObject({ words: ['2.', "Alice's Turn"], cue: undefined });
+    ])).toMatchObject({ words: ['2.', "Alice's turn"], cue: undefined });
   });
   it('does not call a checkout after undo or correction changes the active player', () => {
     const old = view({ activePlayerId: 'bob', recent: [{ id: 'dart', playerId: 'alice', label: 'S20', value: 20 }] });
@@ -195,7 +200,7 @@ describe('Golf target announcements', () => {
     return { type: 'golf.hole', playerId: 'alice', hole, strokes: holed ? 1 : 5, par: 4, points: holed ? 5 : 0, holed } as const;
   }
   it('calls the starting target but stays silent on snapshots and unchanged targets', () => {
-    expect(planAudio(null, golf(1), [{ type: 'match.started' }]).words).toEqual(["Alice's Turn", 'Target 1.']);
+    expect(planAudio(null, golf(1), [{ type: 'match.started' }]).words).toEqual(["Alice's turn", 'Target 1.']);
     expect(planAudio(null, golf(1), []).words).toEqual([]);
     expect(planAudio(golf(1), golf(1), []).words).toEqual([]);
     expect(planAudio(golf(1), golf(1), [{ type: 'throw.recorded', playerId: 'alice', dartIndex: 0, value: 0 }]).words).toEqual([]);
@@ -213,7 +218,7 @@ describe('Golf target announcements', () => {
       completed(1, false), { type: 'throw.recorded', playerId: 'alice', dartIndex: 2, value: 0 },
       { type: 'turn.completed', playerId: 'alice', total: 0, darts: 3, busted: false },
     ]).words).toEqual(['Miss.', 'No score.']);
-    expect(planAudio(next, { ...next, awaitingTakeout: false }, []).words).toEqual(["Alice's Turn", 'Target 2.']);
+    expect(planAudio(next, { ...next, awaitingTakeout: false }, []).words).toEqual(["Alice's turn", 'Target 2.']);
   });
   it.each([1, 2, 5])('after a third-dart hit waits for handover to announce the incoming target %i', (incomingHole) => {
     const old = golf(1);
@@ -231,7 +236,7 @@ describe('Golf target announcements', () => {
     ]).words).toEqual(['3.']);
     const incoming = { ...held, activePlayerId: 'bob', awaitingTakeout: false,
       turn: { throws: [], total: 0, dartsRemaining: 3, hints: [] } };
-    expect(planAudio(held, incoming, []).words).toEqual(["Bob's Turn", `Target ${incomingHole}.`]);
+    expect(planAudio(held, incoming, []).words).toEqual(["Bob's turn", `Target ${incomingHole}.`]);
     expect(planAudio(incoming, incoming, []).words).toEqual([]);
   });
   it('calls the incoming player’s actual hole when players are at different targets', () => {
@@ -240,7 +245,7 @@ describe('Golf target announcements', () => {
     next.players[0]!.playerId = 'bob';
     next.players[0]!.name = 'Bob';
     next.activePlayerId = 'bob';
-    expect(planAudio(old, next, []).words).toEqual(["Bob's Turn", 'Target 2.']);
+    expect(planAudio(old, next, []).words).toEqual(["Bob's turn", 'Target 2.']);
   });
   it('does not invent a target beyond the final hole or announce corrections', () => {
     for (const holes of [9, 18]) {
@@ -264,13 +269,13 @@ describe('browser audio', () => {
     const audio = await import('./audio.ts');
     audio.previewPlayerTurn('Alice', 'Ah-lees');
     await flushAudio();
-    expect(speak.mock.calls[0]![0].text).toBe("Ah-lees's Turn");
-    audio.previewPlayerTurn('Alice', ' ');
+    expect(speak.mock.calls[0]![0].text).toBe("Ah-lees's turn");
+    audio.previewPlayerTurn('ALICE', ' ');
     await flushAudio();
     expect(speak).toHaveBeenCalledOnce();
     speak.mock.calls[0]![0].onend();
     await flushAudio();
-    expect(speak.mock.calls[1]![0].text).toBe("Alice's Turn");
+    expect(speak.mock.calls[1]![0].text).toBe("alice's turn");
     speak.mock.calls[1]![0].onend();
     await flushAudio();
     audio.playAudio({ words: ['Automatic voice is still disabled.'] });
@@ -298,7 +303,7 @@ describe('browser audio', () => {
     audio.playAudio({ words: ['180'] });
     await flushAudio();
     expect(speak).toHaveBeenCalledWith(expect.objectContaining({ text: '180', volume: 0.5, lang: 'en-GB' }));
-    expect(setItem).toHaveBeenCalledWith('opendarts.audio', JSON.stringify({ voice: true, effects: false, volume: 0.5 }));
+    expect(setItem).toHaveBeenCalledWith('opendarts.audio', JSON.stringify({ voice: true, effects: false, announcementVoice: 'system', volume: 0.5 }));
     audio.saveAudio({ voice: false });
     expect(cancel).toHaveBeenCalled();
     audio.playAudio({ words: ['40'] });
@@ -350,6 +355,83 @@ describe('browser audio', () => {
       audio.stopAudio();
     }).not.toThrow();
   });
+  it('gives special calls their own delivery without changing the following score', async () => {
+    const speak = vi.fn((utterance: SpeechSynthesisUtterance) => utterance.onend?.({} as SpeechSynthesisEvent));
+    vi.stubGlobal('speechSynthesis', { speak, cancel: vi.fn() });
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} });
+    const audio = await import('./audio.ts');
+    audio.saveAudio({ voice: true, volume: 0.5 });
+    audio.playAudio({ words: ['180.', 'Bust.', 'Gotcha!', 'Miss.', '40.'] });
+    await flushAudio();
+    expect(speak.mock.calls.map(([call]) => call.text)).toEqual([
+      'One hundred and eighty!', 'Bust!', 'Gotcha!', 'Miss.', '40.',
+    ]);
+    for (const [call] of speak.mock.calls.slice(0, 3)) {
+      expect(call.pitch).toBeGreaterThan(1);
+      expect(call.volume).toBeGreaterThan(0.5);
+    }
+    expect(speak.mock.calls[3]![0].pitch).toBeLessThan(1);
+    expect(speak.mock.calls[3]![0].volume).toBeLessThan(0.5);
+    expect(speak.mock.calls[4]![0].volume).toBe(0.5);
+  });
+  it('plays the saved Kokoro voice without system speech and cancels an outstanding request on voice change', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('speechSynthesis', undefined);
+    vi.stubGlobal('SpeechSynthesisUtterance', undefined);
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => '{"announcementVoice":"george","voice":true}', setItem });
+    const buffer = {} as AudioBuffer;
+    const source = { buffer: null, detune: { value: 0 }, onended: () => {}, connect: (gain: unknown) => gain,
+      disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+    vi.stubGlobal('AudioContext', class {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      decodeAudioData = vi.fn(async () => buffer);
+      createGain() {
+        return { gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() };
+      }
+      createOscillator() {
+        return { frequency: { value: 0 }, connect: (gain: unknown) => gain, start: vi.fn(), stop: vi.fn() };
+      }
+      createBufferSource() { return source; }
+    });
+    const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response(new ArrayBuffer(16)))
+      .mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new Error('Cancelled')));
+      }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', fetch);
+    const audio = await import('./audio.ts');
+    expect(audio.voiceSupported.value).toBe(true);
+    audio.unlockAudio();
+    audio.playAudio({ words: ['180.', 'Miss.'] });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0]![0]).toBe('/api/speech');
+    expect(JSON.parse(String(fetch.mock.calls[0]![1].body))).toEqual({
+      voice: 'george', text: 'One hundred and eighty!', delivery: 'excited',
+    });
+    expect(source.buffer).toBe(buffer);
+    expect(source.detune.value).toBeGreaterThan(0);
+    expect(source.start).toHaveBeenCalledOnce();
+    source.onended();
+    await flushAudio();
+    const missRequest = fetch.mock.calls[1]![1];
+    expect(JSON.parse(String(missRequest.body))).toEqual({ voice: 'george', text: 'Miss.', delivery: 'subdued' });
+    audio.saveAudio({ announcementVoice: 'bella' });
+    expect(missRequest.signal?.aborted).toBe(true);
+    expect(setItem).toHaveBeenCalledWith('opendarts.audio', expect.stringContaining('"announcementVoice":"bella"'));
+    await flushAudio();
+    expect(audio.announcementVoiceWarning.value).toBeNull();
+    audio.previewPlayerTurn('Alice', 'Ah-lees');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(JSON.parse(String(fetch.mock.calls[2]![1].body))).toEqual({
+      voice: 'bella', text: "Ah-lees's turn", delivery: 'normal',
+    });
+    expect(audio.announcementVoiceWarning.value).toBe('Kokoro speech is unavailable.');
+  });
   it('plays generated effects at the selected volume and stops them on mute', async () => {
     vi.useFakeTimers();
     const speak = vi.fn();
@@ -399,24 +481,26 @@ describe('browser audio', () => {
     audio.playAudio({ words: [], throwConfirmed: true });
     expect(oscillators).toHaveLength(5);
   });
-  it.each(['bust', 'explosion'] as const)('plays a bounded %s buffer before speech, and stops it on mute', async (effect) => {
+  it.each(['bust', 'explosion'] as const)('plays the %s effect before speech and stops playback on mute', async (effect) => {
     vi.useFakeTimers();
     const speak = vi.fn();
     vi.stubGlobal('speechSynthesis', { speak, cancel: vi.fn() });
     vi.stubGlobal('SpeechSynthesisUtterance', class {});
-    const duration = effect === 'bust' ? 0.8 : 1;
-    const waitMs = effect === 'bust' ? 900 : 1100;
-    const samples = new Float32Array(24000 * duration);
+    const samples = new Float32Array(24000);
     const buffer = { getChannelData: () => samples };
-    const source = { buffer: null as unknown, connect: (gain: unknown) => gain, start: vi.fn(), stop: vi.fn(), disconnect: vi.fn() };
+    const source = { buffer: null as unknown, connect: (gain: unknown) => gain, start: vi.fn(), stop: vi.fn(), disconnect: vi.fn(), onended: () => {} };
     const volume = vi.fn();
     const createBuffer = vi.fn(() => buffer);
+    const decodeAudioData = vi.fn(async () => buffer);
+    const fetch = vi.fn(async () => new Response(new ArrayBuffer(16)));
+    vi.stubGlobal('fetch', fetch);
     vi.stubGlobal('AudioContext', class {
       state = 'running';
       currentTime = 0;
       sampleRate = 24000;
       destination = {};
       createBuffer = createBuffer;
+      decodeAudioData = decodeAudioData;
       createBufferSource() { return source; }
       createOscillator() {
         return { frequency: { value: 0 }, connect: (gain: unknown) => gain, start: vi.fn(), stop: vi.fn() };
@@ -431,21 +515,42 @@ describe('browser audio', () => {
     const plan = effect === 'bust' ? { words: ['Bust.'], cue: 'bust' as const } : { words: ['No score.'], explosion: true };
     audio.playAudio(plan);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(createBuffer).toHaveBeenCalledWith(1, samples.length, 24000);
     expect(source.buffer).toBe(buffer);
     expect(source.start).toHaveBeenCalledOnce();
-    expect(samples.some(sample => Math.abs(sample) > 0.1)).toBe(true);
-    expect(samples.every(sample => Number.isFinite(sample) && Math.abs(sample) <= 0.801)).toBe(true);
     expect(volume).toHaveBeenLastCalledWith(0.3, 0);
-    await vi.advanceTimersByTimeAsync(waitMs - 1);
-    expect(speak).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
+    if (effect === 'bust') {
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('glass-shatter.wav'), expect.anything());
+      expect(decodeAudioData).toHaveBeenCalledOnce();
+      expect(createBuffer).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(speak).not.toHaveBeenCalled();
+      source.onended();
+      await flushAudio();
+    } else {
+      expect(createBuffer).toHaveBeenCalledWith(1, samples.length, 24000);
+      expect(samples.some(sample => Math.abs(sample) > 0.1)).toBe(true);
+      expect(samples.every(sample => Number.isFinite(sample) && Math.abs(sample) <= 0.801)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1099);
+      expect(speak).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+    }
     expect(speak).toHaveBeenCalledOnce();
     audio.saveAudio({ effects: false });
-    expect(source.stop).toHaveBeenCalledOnce();
+    if (effect === 'explosion') expect(source.stop).toHaveBeenCalledOnce();
     audio.playAudio({ ...plan, words: [] });
     await vi.advanceTimersByTimeAsync(2000);
     expect(source.start).toHaveBeenCalledOnce();
+    if (effect === 'bust') {
+      audio.saveAudio({ effects: true });
+      audio.playAudio(plan);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(source.start).toHaveBeenCalledTimes(2);
+      expect(fetch).toHaveBeenCalledOnce();
+      audio.saveAudio({ effects: false });
+      expect(source.stop).toHaveBeenCalledOnce();
+      await flushAudio();
+      expect(speak).toHaveBeenCalledOnce();
+    }
   });
   it('pairs socket domain events with their following view and silences reconnect snapshots', async () => {
     const speak = vi.fn();
@@ -476,7 +581,7 @@ describe('browser audio', () => {
     // Takeout has no domain events; the new view alone starts the next turn.
     send({ type: 'view', view: view() });
     await flushAudio();
-    expect(speak).toHaveBeenLastCalledWith(expect.objectContaining({ text: "Ah-lees's Turn You require 40." }));
+    expect(speak).toHaveBeenLastCalledWith(expect.objectContaining({ text: "Ah-lees's turn You require 40." }));
     speak.mock.calls[0]![0].onend();
     await flushAudio();
     speak.mockClear();
@@ -504,10 +609,10 @@ describe('browser audio', () => {
     send({ type: 'view', view: view({ recent }) });
     await flushAudio();
     expect(speak).toHaveBeenCalledTimes(1);
-    expect(speak.mock.calls[0]![0].text).toBe('Bust.');
+    expect(speak.mock.calls[0]![0].text).toBe('Bust!');
     speak.mock.calls[0]![0].onend();
     await flushAudio();
     expect(speak).toHaveBeenCalledTimes(2);
-    expect(speak.mock.calls[1]![0].text).toBe("Alice's Turn You require 40.");
+    expect(speak.mock.calls[1]![0].text).toBe("Alice's turn You require 40.");
   });
 });

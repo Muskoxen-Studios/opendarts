@@ -1,27 +1,40 @@
-import { reactive, readonly } from 'vue';
+import { computed, reactive, readonly, ref } from 'vue';
 import type { DomainEvent, MatchView } from '@darts/schema';
+import glassShatterUrl from './assets/sounds/glass-shatter.wav?url';
 
-export interface AudioSettings { voice: boolean; effects: boolean; volume: number }
-const defaults: AudioSettings = { voice: false, effects: false, volume: 0.7 };
+export const announcementVoices = { system: 'System voice', george: 'Kokoro George', bella: 'Kokoro Bella' } as const;
+export type AnnouncementVoice = keyof typeof announcementVoices;
+export interface AudioSettings { voice: boolean; announcementVoice: AnnouncementVoice; effects: boolean; volume: number }
+const defaults: AudioSettings = { voice: false, announcementVoice: 'system', effects: false, volume: 0.7 };
 const storageKey = 'opendarts.audio';
 function load(): AudioSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}');
     return { voice: saved.voice === true, effects: saved.effects === true,
+      announcementVoice: saved.announcementVoice === 'george' || saved.announcementVoice === 'bella' ? saved.announcementVoice : 'system',
       volume: typeof saved.volume === 'number' && Number.isFinite(saved.volume)
         ? Math.max(0, Math.min(1, saved.volume)) : defaults.volume };
   } catch { return { ...defaults }; }
 }
 const settings = reactive(load());
 export const audioSettings = readonly(settings);
-export const voiceSupported = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+const systemVoiceSupported = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
 export const effectsSupported = typeof AudioContext !== 'undefined';
+export const voiceSupported = computed(() => systemVoiceSupported || (effectsSupported && settings.announcementVoice !== 'system'));
+const kokoroFailed = ref(false);
+export const announcementVoiceWarning = computed(() => kokoroFailed.value
+  ? `Kokoro speech is unavailable.${systemVoiceSupported ? ' Using system speech.' : ''}`
+  : null);
 
 type Cue = 'bust' | 'win' | 'explosion';
 export interface AudioPlan { words: string[]; cue?: Cue; throwConfirmed?: boolean; explosion?: boolean; previewVoice?: boolean }
 
 export function playerTurnPhrase(name: string, phoneticName?: string | null): string {
-  return `${phoneticName?.trim() || name.trim()}'s Turn`;
+  const pronunciation = phoneticName?.trim();
+  const handle = name.trim();
+  // Kokoro's phonemizer can drop the possessive after an all-caps handle.
+  const spokenName = pronunciation || (handle === handle.toUpperCase() ? handle.toLowerCase() : handle);
+  return `${spokenName}'s turn`;
 }
 
 /** Domain events precede their view. Use both to avoid guessing rules or replaying history. */
@@ -104,20 +117,23 @@ let unlocked = false;
 const queue: AudioPlan[] = [];
 let active = false;
 let generation = 0;
-let finishSpeech: (() => void) | undefined;
+let finishPlayback: (() => void) | undefined;
+let speechRequest: AbortController | undefined;
 const waits = new Map<ReturnType<typeof setTimeout>, () => void>();
 const tones = new Set<OscillatorNode | AudioBufferSourceNode>();
-let glassBuffer: AudioBuffer | undefined;
+let glassShatter: Promise<AudioBuffer | undefined> | undefined;
 let explosionBuffer: AudioBuffer | undefined;
 export function stopAudio(): void {
   generation++;
   queue.length = 0;
   active = false;
-  finishSpeech?.();
-  finishSpeech = undefined;
+  finishPlayback?.();
+  finishPlayback = undefined;
+  speechRequest?.abort();
+  speechRequest = undefined;
   for (const [timer, resolve] of waits) { clearTimeout(timer); resolve(); }
   waits.clear();
-  if (voiceSupported) speechSynthesis.cancel();
+  if (systemVoiceSupported) speechSynthesis.cancel();
   for (const tone of tones) { try { tone.stop(); } catch { /* Already ended. */ } }
   tones.clear();
 }
@@ -129,10 +145,12 @@ export function unlockAudio(previewVoice = false): void {
   try {
     context ??= new AudioContext();
     if (context.state === 'suspended') void context.resume().catch(() => {});
+    if (settings.effects) void loadGlassShatter(context);
   } catch { /* Audio must never interrupt scoring. */ }
 }
 
 export function saveAudio(patch: Partial<AudioSettings>): void {
+  if (patch.announcementVoice !== undefined) kokoroFailed.value = false;
   Object.assign(settings, patch);
   settings.volume = Number.isFinite(settings.volume) ? Math.max(0, Math.min(1, settings.volume)) : defaults.volume;
   stopAudio();
@@ -178,7 +196,7 @@ async function primeOutput(current: number): Promise<void> {
   } catch { /* Speech can still work if Web Audio is unavailable. */ }
 }
 
-async function playCue(cue: Cue | undefined): Promise<void> {
+async function playCue(cue: Cue | undefined, current: number): Promise<void> {
   if (!settings.effects || !effectsSupported || !cue) return;
   try {
     if (!context || context.state !== 'running') return;
@@ -188,8 +206,10 @@ async function playCue(cue: Cue | undefined): Promise<void> {
       return;
     }
     if (cue === 'bust') {
-      playGlassShatter();
-      await wait(900);
+      const buffer = await loadGlassShatter(context);
+      if (buffer && current === generation && context.state === 'running') {
+        await playBufferToEnd(buffer, settings.volume * 0.6);
+      }
       return;
     }
     const notes = [523, 659, 784];
@@ -201,37 +221,17 @@ async function playCue(cue: Cue | undefined): Promise<void> {
   } catch { /* Unsupported or blocked audio is silent. */ }
 }
 
-/** A sharp crack followed by scattered, inharmonic glass fragments. Generated
- * locally once, with no downloaded sample or network dependency. */
-function playGlassShatter(): void {
-  if (!glassBuffer) {
-    const rate = context!.sampleRate;
-    glassBuffer = context!.createBuffer(1, Math.ceil(rate * 0.8), rate);
-    const samples = glassBuffer.getChannelData(0);
-    let seed = 73;
-    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
-    let previous = 0;
-    for (let i = 0; i < samples.length; i++) {
-      const t = i / rate;
-      const noise = random() * 2 - 1;
-      samples[i] = (noise - previous) * (Math.exp(-t * 85) + 0.2 * Math.exp(-t * 12));
-      previous = noise;
-    }
-    for (let shard = 0; shard < 24; shard++) {
-      const onset = shard === 0 ? 0 : random() * 0.35;
-      const frequency = 1700 + random() * Math.min(6500, rate * 0.35);
-      const decay = 14 + random() * 30;
-      for (let i = Math.ceil(onset * rate); i < samples.length; i++) {
-        const t = i / rate - onset;
-        samples[i] += 0.12 * Math.exp(-t * decay) * (
-          Math.sin(2 * Math.PI * frequency * t) + 0.4 * Math.sin(2 * Math.PI * frequency * 1.47 * t));
-      }
-    }
-    let peak = 0;
-    for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-    for (let i = 0; i < samples.length; i++) samples[i] *= 0.8 / peak;
-  }
-  playBuffer(glassBuffer);
+function loadGlassShatter(output: AudioContext): Promise<AudioBuffer | undefined> {
+  glassShatter ??= fetch(glassShatterUrl, { signal: AbortSignal.timeout(3000) })
+    .then(async response => {
+      if (!response.ok) throw new Error('Glass shatter recording is unavailable');
+      return output.decodeAudioData(await response.arrayBuffer());
+    })
+    .catch(() => {
+      glassShatter = undefined;
+      return undefined;
+    });
+  return glassShatter;
 }
 
 /** A sharp initial blast followed by a low boom and fading noise. */
@@ -255,44 +255,128 @@ function playExplosion(): void {
   playBuffer(explosionBuffer);
 }
 
-function playBuffer(buffer: AudioBuffer): void {
+function playBuffer(buffer: AudioBuffer, volume = settings.volume * 0.6, detune = 0, onEnded?: () => void): void {
   const source = context!.createBufferSource();
   const gain = context!.createGain();
   source.buffer = buffer;
-  gain.gain.setValueAtTime(settings.volume * 0.6, context!.currentTime);
+  if (detune) source.detune.value = detune;
+  gain.gain.setValueAtTime(volume, context!.currentTime);
   source.connect(gain).connect(context!.destination);
   tones.add(source);
-  source.onended = () => { tones.delete(source); source.disconnect(); gain.disconnect(); };
+  source.onended = () => { tones.delete(source); source.disconnect(); gain.disconnect(); onEnded?.(); };
   source.start();
 }
 
-function speak(words: string[], previewVoice = false): Promise<void> {
-  if ((!settings.voice && !previewVoice) || !voiceSupported || !words.length) return Promise.resolve();
+function playBufferToEnd(buffer: AudioBuffer, volume: number, detune = 0): Promise<void> {
   return new Promise(resolve => {
     const done = () => {
-      if (finishSpeech === done) finishSpeech = undefined;
+      if (finishPlayback === done) finishPlayback = undefined;
+      resolve();
+    };
+    playBuffer(buffer, volume, detune, done);
+    finishPlayback = done;
+  });
+}
+
+const deliverySettings = {
+  normal: { rate: 1, pitch: 1, detune: 0, volume: 1 },
+  excited: { rate: 1.06, pitch: 1.14, detune: 85, volume: 1.08 },
+  subdued: { rate: 0.94, pitch: 0.88, detune: -70, volume: 0.68 },
+} as const;
+type Delivery = keyof typeof deliverySettings;
+type Call = { text: string; delivery: Delivery };
+
+function speechCalls(words: string[]): Call[] {
+  const calls: Call[] = [];
+  for (const word of words) {
+    if (word === '180.' || word === 'One hundred and eighty!') {
+      calls.push({ text: 'One hundred and eighty!', delivery: 'excited' });
+    } else if (word === 'Bust.' || word === 'Gotcha!') {
+      calls.push({ text: word === 'Bust.' ? 'Bust!' : word, delivery: 'excited' });
+    } else if (word === 'Miss.') {
+      calls.push({ text: word, delivery: 'subdued' });
+    } else {
+      const previous = calls.at(-1);
+      if (previous?.delivery === 'normal') previous.text += ' ' + word;
+      else calls.push({ text: word, delivery: 'normal' });
+    }
+  }
+  return calls;
+}
+
+function speakSystem({ text, delivery }: Call): Promise<void> {
+  if (!systemVoiceSupported) return Promise.resolve();
+  const style = deliverySettings[delivery];
+  return new Promise(resolve => {
+    const done = () => {
+      if (finishPlayback === done) finishPlayback = undefined;
       resolve();
     };
     try {
-      const utterance = new SpeechSynthesisUtterance(words.join(' '));
+      const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'en-GB';
-      utterance.volume = settings.volume;
+      utterance.rate = style.rate;
+      utterance.pitch = style.pitch;
+      utterance.volume = Math.min(1, settings.volume * style.volume);
       utterance.onend = utterance.onerror = done;
-      finishSpeech = done;
+      finishPlayback = done;
       speechSynthesis.speak(utterance);
     } catch { done(); }
   });
+}
+
+async function speakKokoro(voice: Exclude<AnnouncementVoice, 'system'>, call: Call, current: number): Promise<void> {
+  const output = context;
+  if (!output || output.state !== 'running') return speakSystem(call);
+  const request = new AbortController();
+  speechRequest = request;
+  const timeout = setTimeout(() => request.abort(), 8000);
+  let buffer: AudioBuffer;
+  try {
+    const response = await fetch('/api/speech', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ voice, ...call }),
+      signal: request.signal,
+    });
+    if (!response.ok) throw new Error('Kokoro speech is unavailable');
+    buffer = await output.decodeAudioData(await response.arrayBuffer());
+  } catch {
+    if (current !== generation) return;
+    kokoroFailed.value = true;
+    return speakSystem(call);
+  } finally {
+    clearTimeout(timeout);
+    if (speechRequest === request) speechRequest = undefined;
+  }
+  if (current !== generation) return;
+  try {
+    const style = deliverySettings[call.delivery];
+    await playBufferToEnd(buffer, Math.min(1, settings.volume * style.volume), style.detune);
+    if (current === generation) kokoroFailed.value = false;
+  } catch {
+    if (current !== generation) return;
+    kokoroFailed.value = true;
+    await speakSystem(call);
+  }
 }
 
 async function drain(current: number): Promise<void> {
   await primeOutput(current);
   while (current === generation && queue.length) {
     const plan = queue.shift()!;
-    if (plan.explosion) await playCue('explosion');
+    if (plan.explosion) await playCue('explosion', current);
     if (current !== generation) return;
-    await playCue(plan.cue);
+    await playCue(plan.cue, current);
     if (current !== generation) return;
-    await speak(plan.words, plan.previewVoice);
+    if ((settings.voice || plan.previewVoice) && voiceSupported.value) {
+      for (const call of speechCalls(plan.words)) {
+        if (current !== generation) return;
+        const voice = settings.announcementVoice;
+        if (voice === 'system') await speakSystem(call);
+        else await speakKokoro(voice, call, current);
+      }
+    }
   }
   if (current === generation) active = false;
 }
@@ -300,7 +384,7 @@ async function drain(current: number): Promise<void> {
 export function playAudio(plan: AudioPlan): void {
   if (!unlocked || (typeof document !== 'undefined' && document.hidden) || settings.volume === 0) return;
   if (plan.throwConfirmed && settings.effects && effectsSupported) void confirmThrow(generation);
-  if (!((settings.voice || plan.previewVoice) && voiceSupported && plan.words.length) && !(settings.effects && effectsSupported && (plan.cue || plan.explosion))) return;
+  if (!((settings.voice || plan.previewVoice) && voiceSupported.value && plan.words.length) && !(settings.effects && effectsSupported && (plan.cue || plan.explosion))) return;
   queue.push({ words: [...plan.words], cue: plan.cue, explosion: plan.explosion, previewVoice: plan.previewVoice });
   if (!active) {
     active = true;
@@ -321,7 +405,7 @@ async function confirmThrow(current: number): Promise<void> {
 
 export function previewAudio(): void {
   unlockAudio();
-  playAudio({ words: ['One hundred and eighty. You require forty.'], cue: 'win' });
+  playAudio({ words: ['One hundred and eighty!', 'You require forty.'], cue: 'win' });
 }
 
 export function previewPlayerTurn(name: string, phoneticName?: string | null): void {

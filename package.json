@@ -30,6 +30,7 @@
     "dev:frontend": "npm -w @darts/frontend run dev",
     "achievements:backfill": "node packages/server/src/scripts/backfill.ts",
     "build": "npm -w @darts/frontend run build",
+    "voices:setup": "node scripts/setup-voices.mjs",
     "check": "npm run typecheck && npm test",
     "dev:desktop": "npm -w @darts/desktop run start",
     "detector:bundle": "node scripts/package/build-detector.mjs",

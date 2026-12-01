@@ -350,21 +350,24 @@ Reachable from the Settings tab:
   A losing final turn in Golf or a later finishing place does not get a winning
   call or sound; ordinary score, miss and checkout announcements still apply.
   Gotcha knockbacks say “Gotcha!” instead of a sound effect or
-  confirmation knock. Separate sound effects cover busts (shattering glass), wins
+  confirmation knock. Separate sound effects cover busts (a recording of glass shattering), wins
   and Minefield explosions, with a shared volume slider and test button. Mine
   and blast-zone hits play a short booming explosion; a chain plays one burst.
   Exploding throws skip the confirmation knock and spoken turn score.
   With sound effects enabled, each registered throw that is neither a miss nor
   a bust also gets a short, dull knock like a dart hitting the board. This plays immediately, even
   during commentary, so missing feedback can flag a lost board connection.
-  Preferences are saved per browser; both switches default to off. Speech uses
-  the system's English voice (availability depends on the browser and installed
-  voices). Click or press a key in the app to allow playback. Hidden tabs stay
+  Preferences are saved per browser; both switches default to off. Choose
+  **System voice**, **Kokoro George** or **Kokoro Bella** under **Announcement voice**.
+  Kokoro runs offline on the OpenDarts server. If it is unavailable, the app
+  tries the system voice. The caller gives 180, busts and Gotcha extra emphasis
+  and says misses more softly. Click or press a key in the app to allow playback. Hidden tabs stay
   silent; reconnecting, undoing or correcting darts does not replay old calls.
-  Each new turn announces `<name>'s Turn`, using the player's saved phonetic
+  Each new turn announces `<name>'s turn`, using the player's saved phonetic
   name or their handle when it is blank. Calls play in order, waiting for each announcement to
   finish even when the simulator immediately advances the turn. An idle audio
   output gets a one-second lead-in before playback; effects finish before speech.
+  The bust cue is an edited excerpt of [smashing glass.wav by mgamabile](https://freesound.org/people/mgamabile/sounds/440773/) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
 - **Celebrations** — on/off, and how long they stay on screen.
 - **Bust & Gotcha burst** — how loud the dartboard gets when a turn busts or a
   knockback lands: *full* (shockwave and debris), *subtle* (flash and shake), or

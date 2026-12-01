@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import PlayerAvatar from './PlayerAvatar.vue';
-import { previewPlayerTurn, voiceSupported } from '../audio.ts';
+import { announcementVoiceWarning, previewPlayerTurn, voiceSupported } from '../audio.ts';
 import { ref } from 'vue';
 import Heatmap from './Heatmap.vue';
 import { api, store, type AchievementView, type Heatmap as HeatmapData, type Profile } from '../store.ts';
@@ -204,6 +204,7 @@ const HEADLINE: Array<[string, string]> = [
           <button class="ghost" type="button" :disabled="!voiceSupported || !draftName.trim()"
             @click="previewPlayerTurn(draftName, draftPhoneticName)">Test pronunciation</button>
           <span v-if="!voiceSupported">Speech is unavailable in this browser.</span>
+          <span v-if="announcementVoiceWarning" role="status">{{ announcementVoiceWarning }}</span>
           <div class="swatches">
             <button
               v-for="c in PALETTE"
