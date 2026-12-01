@@ -22,9 +22,10 @@ import type {
   MatchView,
   Player,
 } from '@darts/schema';
-import type { Store } from './store.ts';
+import type { Profile, Store } from './store.ts';
 
 export type ServerEvent =
+  | { type: 'profile.updated'; profile: Profile }
   | { type: 'bull-off'; bullOff: BullOffView | null }
   | { type: 'match.report'; report: MatchReport }
   | { type: 'view'; view: MatchView | null }

@@ -23,18 +23,42 @@ describe('announcer decisions', () => {
   it('stays silent for a snapshot or reconnect', () => {
     expect(planAudio(null, view(), [])).toEqual({ words: [], cue: undefined });
   });
+  it('uses the incoming player’s phonetic name by id, before checkout instructions', () => {
+    const profiles = [
+      { id: 'bob', name: 'Bob', phoneticName: 'Robert' },
+      { id: 'alice', name: 'Alice', phoneticName: '  Ah-lees  ' },
+    ];
+    const next = view();
+    expect(planAudio(view({ activePlayerId: 'bob', awaitingTakeout: true }), next, [], profiles).words)
+      .toEqual(["Ah-lees's Turn", 'You require 40.']);
+    expect(next.players[0]!.name).toBe('Alice');
+    expect(planAudio(next, next, [{ type: 'throw.recorded', playerId: 'alice', dartIndex: 0, value: 20 }], profiles).words)
+      .toEqual([]);
+  });
+  it.each([null, '', '  '])('falls back to the handle for a phonetic name of %s', phoneticName => {
+    const next = view({ gameType: 'cricket' });
+    expect(planAudio(view({ activePlayerId: 'bob' }), next, [], [{ id: 'alice', name: 'Alice', phoneticName }]).words)
+      .toEqual(["Alice's Turn"]);
+  });
+  it('waits for takeout and stays silent for completed matches and reconnects', () => {
+    const profiles = [{ id: 'alice', name: 'Alice', phoneticName: 'Ah-lees' }];
+    const old = view({ activePlayerId: 'bob' });
+    expect(planAudio(old, view({ awaitingTakeout: true }), [], profiles).words).toEqual([]);
+    expect(planAudio(old, view({ status: 'finished' }), [], profiles).words).toEqual([]);
+    expect(planAudio(null, view(), [], profiles).words).toEqual([]);
+  });
   it('calls a legal checkout at match start and after takeout, once per turn', () => {
-    expect(planAudio(null, view(), [{ type: 'match.started' }]).words).toEqual(['You require 40.']);
-    expect(planAudio(view({ awaitingTakeout: true }), view(), []).words).toEqual(['You require 40.']);
+    expect(planAudio(null, view(), [{ type: 'match.started' }]).words).toEqual(["Alice's Turn", 'You require 40.']);
+    expect(planAudio(view({ awaitingTakeout: true }), view(), []).words).toEqual(["Alice's Turn", 'You require 40.']);
     expect(planAudio(view(), view(), []).words).toEqual([]);
   });
   it('does not guess checkouts from a score or announce during takeout', () => {
     const bogey = view();
     bogey.players[0]!.checkout = null;
     bogey.players[0]!.score = 169;
-    expect(planAudio(null, bogey, [{ type: 'match.started' }]).words).toEqual([]);
+    expect(planAudio(null, bogey, [{ type: 'match.started' }]).words).toEqual(["Alice's Turn"]);
     expect(planAudio(null, view({ awaitingTakeout: true }), [{ type: 'match.started' }]).words).toEqual([]);
-    expect(planAudio(null, view({ gameType: 'gotcha' }), [{ type: 'match.started' }]).words).toEqual([]);
+    expect(planAudio(null, view({ gameType: 'gotcha' }), [{ type: 'match.started' }]).words).toEqual(["Alice's Turn"]);
   });
   it('announces completed totals, including zero, rather than each dart', () => {
     expect(planAudio(view(), view(), [{ type: 'throw.recorded', playerId: 'alice', dartIndex: 0, value: 60 }]).words).toEqual([]);
@@ -107,7 +131,7 @@ describe('announcer decisions', () => {
     expect(planAudio(view({ gameType: 'golf', activePlayerId: 'bob' }), view({ gameType: 'golf', leg: 2 }), [
       { type: 'turn.completed', playerId: 'bob', total: 2, darts: 1, busted: false },
       { type: 'leg.won', playerId: 'alice', darts: 20 },
-    ])).toMatchObject({ words: ['2.'], cue: undefined });
+    ])).toMatchObject({ words: ['2.', "Alice's Turn"], cue: undefined });
   });
   it('does not call a checkout after undo or correction changes the active player', () => {
     const old = view({ activePlayerId: 'bob', recent: [{ id: 'dart', playerId: 'alice', label: 'S20', value: 20 }] });
@@ -171,7 +195,7 @@ describe('Golf target announcements', () => {
     return { type: 'golf.hole', playerId: 'alice', hole, strokes: holed ? 1 : 5, par: 4, points: holed ? 5 : 0, holed } as const;
   }
   it('calls the starting target but stays silent on snapshots and unchanged targets', () => {
-    expect(planAudio(null, golf(1), [{ type: 'match.started' }]).words).toEqual(['Target 1.']);
+    expect(planAudio(null, golf(1), [{ type: 'match.started' }]).words).toEqual(["Alice's Turn", 'Target 1.']);
     expect(planAudio(null, golf(1), []).words).toEqual([]);
     expect(planAudio(golf(1), golf(1), []).words).toEqual([]);
     expect(planAudio(golf(1), golf(1), [{ type: 'throw.recorded', playerId: 'alice', dartIndex: 0, value: 0 }]).words).toEqual([]);
@@ -189,7 +213,7 @@ describe('Golf target announcements', () => {
       completed(1, false), { type: 'throw.recorded', playerId: 'alice', dartIndex: 2, value: 0 },
       { type: 'turn.completed', playerId: 'alice', total: 0, darts: 3, busted: false },
     ]).words).toEqual(['Miss.', 'No score.']);
-    expect(planAudio(next, { ...next, awaitingTakeout: false }, []).words).toEqual(['Target 2.']);
+    expect(planAudio(next, { ...next, awaitingTakeout: false }, []).words).toEqual(["Alice's Turn", 'Target 2.']);
   });
   it.each([1, 2, 5])('after a third-dart hit waits for handover to announce the incoming target %i', (incomingHole) => {
     const old = golf(1);
@@ -207,15 +231,16 @@ describe('Golf target announcements', () => {
     ]).words).toEqual(['3.']);
     const incoming = { ...held, activePlayerId: 'bob', awaitingTakeout: false,
       turn: { throws: [], total: 0, dartsRemaining: 3, hints: [] } };
-    expect(planAudio(held, incoming, []).words).toEqual([`Target ${incomingHole}.`]);
+    expect(planAudio(held, incoming, []).words).toEqual(["Bob's Turn", `Target ${incomingHole}.`]);
     expect(planAudio(incoming, incoming, []).words).toEqual([]);
   });
   it('calls the incoming player’s actual hole when players are at different targets', () => {
     const old = golf(5, { awaitingTakeout: true });
     const next = golf(2);
     next.players[0]!.playerId = 'bob';
+    next.players[0]!.name = 'Bob';
     next.activePlayerId = 'bob';
-    expect(planAudio(old, next, []).words).toEqual(['Target 2.']);
+    expect(planAudio(old, next, []).words).toEqual(["Bob's Turn", 'Target 2.']);
   });
   it('does not invent a target beyond the final hole or announce corrections', () => {
     for (const holes of [9, 18]) {
@@ -227,6 +252,32 @@ describe('Golf target announcements', () => {
 });
 
 describe('browser audio', () => {
+  it('previews unsaved pronunciation and handle fallback without enabling automatic voice', async () => {
+    const speak = vi.fn();
+    const setItem = vi.fn();
+    vi.stubGlobal('speechSynthesis', { speak, cancel: vi.fn() });
+    vi.stubGlobal('SpeechSynthesisUtterance', class {
+      text: string;
+      constructor(text: string) { this.text = text; }
+    });
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem });
+    const audio = await import('./audio.ts');
+    audio.previewPlayerTurn('Alice', 'Ah-lees');
+    await flushAudio();
+    expect(speak.mock.calls[0]![0].text).toBe("Ah-lees's Turn");
+    audio.previewPlayerTurn('Alice', ' ');
+    await flushAudio();
+    expect(speak).toHaveBeenCalledOnce();
+    speak.mock.calls[0]![0].onend();
+    await flushAudio();
+    expect(speak.mock.calls[1]![0].text).toBe("Alice's Turn");
+    speak.mock.calls[1]![0].onend();
+    await flushAudio();
+    audio.playAudio({ words: ['Automatic voice is still disabled.'] });
+    expect(speak).toHaveBeenCalledTimes(2);
+    expect(audio.audioSettings.voice).toBe(false);
+    expect(setItem).not.toHaveBeenCalled();
+  });
   it('requires opt-in and a gesture, persists preferences, and cancels on mute', async () => {
     const speak = vi.fn();
     const cancel = vi.fn();
@@ -415,14 +466,17 @@ describe('browser audio', () => {
     const { connect, mutableState } = await import('./store.ts');
     audio.unlockAudio();
     mutableState.view = null;
+    const profile = { id: 'alice', name: 'Alice', phoneticName: null, email: null, color: '#fff', avatar: null, createdAt: '2026-12-01' };
+    mutableState.profiles = [profile];
     connect();
     const send = (message: unknown) => Socket.latest.onmessage!({ data: JSON.stringify(message) });
     send({ type: 'view', view: view({ awaitingTakeout: true }) });
     expect(speak).not.toHaveBeenCalled();
+    send({ type: 'profile.updated', profile: { ...profile, phoneticName: 'Ah-lees' } });
     // Takeout has no domain events; the new view alone starts the next turn.
     send({ type: 'view', view: view() });
     await flushAudio();
-    expect(speak).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'You require 40.' }));
+    expect(speak).toHaveBeenLastCalledWith(expect.objectContaining({ text: "Ah-lees's Turn You require 40." }));
     speak.mock.calls[0]![0].onend();
     await flushAudio();
     speak.mockClear();
@@ -439,6 +493,7 @@ describe('browser audio', () => {
     await flushAudio();
     expect(speak).not.toHaveBeenCalled();
     // Simulator bust and immediate takeout must preserve both calls, in order.
+    send({ type: 'profile.updated', profile });
     send({ type: 'domain', events: [
       { type: 'throw.recorded', playerId: 'alice', dartIndex: 0, value: 0 },
       { type: 'player.busted', playerId: 'alice', reason: 'below zero' },
@@ -453,6 +508,6 @@ describe('browser audio', () => {
     speak.mock.calls[0]![0].onend();
     await flushAudio();
     expect(speak).toHaveBeenCalledTimes(2);
-    expect(speak.mock.calls[1]![0].text).toBe('You require 40.');
+    expect(speak.mock.calls[1]![0].text).toBe("Alice's Turn You require 40.");
   });
 });

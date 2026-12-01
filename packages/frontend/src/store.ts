@@ -9,6 +9,7 @@ export interface Profile {
   color: string;
   avatar: string | null;
   email: string | null;
+  phoneticName: string | null;
   createdAt: string;
 }
 
@@ -441,7 +442,7 @@ export const api = {
       body: JSON.stringify({ name, color }),
     });
   },
-  updateProfile(id: string, patch: { name?: string; color?: string; email?: string | null }): Promise<Profile> {
+  updateProfile(id: string, patch: { name?: string; color?: string; email?: string | null; phoneticName?: string | null }): Promise<Profile> {
     return request<Profile>(`/api/profiles/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
@@ -621,6 +622,11 @@ export function connect(): void {
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data as string);
     switch (msg.type) {
+      case 'profile.updated': {
+        const index = state.profiles.findIndex(p => p.id === msg.profile.id);
+        if (index >= 0) state.profiles[index] = msg.profile;
+        break;
+      }
       case 'bull-off': state.bullOff = msg.bullOff; break;
       case 'match.report':
         state.completedReport = msg.report;
@@ -636,7 +642,7 @@ export function connect(): void {
           clearBoardEffect();
           stopAudio();
         }
-        playAudio(planAudio(receivedView ? old : null, next, audioEvents));
+        playAudio(planAudio(receivedView ? old : null, next, audioEvents, state.profiles));
         receivedView = true;
         audioEvents = [];
         state.view = next;

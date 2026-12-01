@@ -18,10 +18,14 @@ export const voiceSupported = typeof speechSynthesis !== 'undefined' && typeof S
 export const effectsSupported = typeof AudioContext !== 'undefined';
 
 type Cue = 'bust' | 'win' | 'explosion';
-export interface AudioPlan { words: string[]; cue?: Cue; throwConfirmed?: boolean; explosion?: boolean }
+export interface AudioPlan { words: string[]; cue?: Cue; throwConfirmed?: boolean; explosion?: boolean; previewVoice?: boolean }
+
+export function playerTurnPhrase(name: string, phoneticName?: string | null): string {
+  return `${phoneticName?.trim() || name.trim()}'s Turn`;
+}
 
 /** Domain events precede their view. Use both to avoid guessing rules or replaying history. */
-export function planAudio(old: MatchView | null, next: MatchView | null, events: readonly DomainEvent[]): AudioPlan {
+export function planAudio(old: MatchView | null, next: MatchView | null, events: readonly DomainEvent[], profiles: readonly { id: string; name: string; phoneticName?: string | null }[] = []): AudioPlan {
   const words: string[] = [];
   let cue: Cue | undefined;
   if (!next) return { words };
@@ -67,6 +71,11 @@ export function planAudio(old: MatchView | null, next: MatchView | null, events:
   const corrected = old?.matchId === next.matchId && old.recent.some(dart =>
     !next.recent.some(d => d.id === dart.id && d.label === dart.label)) &&
     !events.some(e => e.type === 'throw.recorded');
+  if (!corrected && (starts || turnChanged) && next.status === 'playing' && !next.awaitingTakeout) {
+    const player = next.players.find(p => p.playerId === next.activePlayerId);
+    const profile = profiles.find(p => p.id === next.activePlayerId);
+    if (player) words.push(playerTurnPhrase(profile?.name ?? player.name, profile?.phoneticName));
+  }
   if (!corrected && (starts || turnChanged) && next.status === 'playing' && !next.awaitingTakeout && next.gameType === 'x01') {
     const player = next.players.find(p => p.playerId === next.activePlayerId);
     if (player?.checkout?.length) words.push(`You require ${player.score}.`);
@@ -114,9 +123,9 @@ export function stopAudio(): void {
 }
 
 /** Called inside a user gesture, so browsers can authorise sound playback. */
-export function unlockAudio(): void {
+export function unlockAudio(previewVoice = false): void {
   unlocked = true;
-  if ((!settings.effects && !settings.voice) || !effectsSupported) return;
+  if ((!settings.effects && !settings.voice && !previewVoice) || !effectsSupported) return;
   try {
     context ??= new AudioContext();
     if (context.state === 'suspended') void context.resume().catch(() => {});
@@ -257,8 +266,8 @@ function playBuffer(buffer: AudioBuffer): void {
   source.start();
 }
 
-function speak(words: string[]): Promise<void> {
-  if (!settings.voice || !voiceSupported || !words.length) return Promise.resolve();
+function speak(words: string[], previewVoice = false): Promise<void> {
+  if ((!settings.voice && !previewVoice) || !voiceSupported || !words.length) return Promise.resolve();
   return new Promise(resolve => {
     const done = () => {
       if (finishSpeech === done) finishSpeech = undefined;
@@ -283,7 +292,7 @@ async function drain(current: number): Promise<void> {
     if (current !== generation) return;
     await playCue(plan.cue);
     if (current !== generation) return;
-    await speak(plan.words);
+    await speak(plan.words, plan.previewVoice);
   }
   if (current === generation) active = false;
 }
@@ -291,8 +300,8 @@ async function drain(current: number): Promise<void> {
 export function playAudio(plan: AudioPlan): void {
   if (!unlocked || (typeof document !== 'undefined' && document.hidden) || settings.volume === 0) return;
   if (plan.throwConfirmed && settings.effects && effectsSupported) void confirmThrow(generation);
-  if (!(settings.voice && voiceSupported && plan.words.length) && !(settings.effects && effectsSupported && (plan.cue || plan.explosion))) return;
-  queue.push({ words: [...plan.words], cue: plan.cue, explosion: plan.explosion });
+  if (!((settings.voice || plan.previewVoice) && voiceSupported && plan.words.length) && !(settings.effects && effectsSupported && (plan.cue || plan.explosion))) return;
+  queue.push({ words: [...plan.words], cue: plan.cue, explosion: plan.explosion, previewVoice: plan.previewVoice });
   if (!active) {
     active = true;
     void drain(generation);
@@ -313,4 +322,9 @@ async function confirmThrow(current: number): Promise<void> {
 export function previewAudio(): void {
   unlockAudio();
   playAudio({ words: ['One hundred and eighty. You require forty.'], cue: 'win' });
+}
+
+export function previewPlayerTurn(name: string, phoneticName?: string | null): void {
+  unlockAudio(true);
+  playAudio({ words: [playerTurnPhrase(name, phoneticName)], previewVoice: true });
 }

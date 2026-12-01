@@ -279,8 +279,11 @@ Past leaderboards stay listed under the table and reopen with a click.
 ## Players, statistics and achievements
 
 Profiles are local records — name, colour and an optional email address, no accounts
-and no logins. Edit these details from the Players tab; clear the email field to
-remove it. When an email has a Gravatar, its avatar appears beside the player name
+and no logins. An optional **Phonetic name** controls spoken turn announcements;
+leave it blank to use the player handle. **Test pronunciation** previews the
+current spelling before saving, even with automatic voice announcements off
+(at the configured sound volume). Edit these details from the Players tab;
+clear the email field to remove it. When an email has a Gravatar, its avatar appears beside the player name
 throughout the app. Gravatar requests use a hash of the trimmed, lowercase email;
 images load through the server and missing images or offline lookups leave names
 visible without an avatar. No Gravatar account is required to play.
@@ -358,7 +361,8 @@ Reachable from the Settings tab:
   the system's English voice (availability depends on the browser and installed
   voices). Click or press a key in the app to allow playback. Hidden tabs stay
   silent; reconnecting, undoing or correcting darts does not replay old calls.
-  Calls omit player names and play in order, waiting for each announcement to
+  Each new turn announces `<name>'s Turn`, using the player's saved phonetic
+  name or their handle when it is blank. Calls play in order, waiting for each announcement to
   finish even when the simulator immediately advances the turn. An idle audio
   output gets a one-second lead-in before playback; effects finish before speech.
 - **Celebrations** — on/off, and how long they stay on screen.

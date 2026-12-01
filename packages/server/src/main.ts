@@ -159,7 +159,16 @@ route('PATCH', '/api/profiles/:id', (_req, res, params, body) => {
     }
     patch.email = email || null;
   }
+  if ('phoneticName' in b) {
+    if (b.phoneticName !== null && typeof b.phoneticName !== 'string') {
+      return json(res, 400, { error: 'phoneticName must be a string or null' });
+    }
+    const phoneticName = typeof b.phoneticName === 'string' ? b.phoneticName.trim() : '';
+    if (phoneticName.length > 100) return json(res, 400, { error: 'Phonetic name must be at most 100 characters' });
+    patch.phoneticName = phoneticName || null;
+  }
   const updated = store.updateProfile(params.id ?? '', patch);
+  if (updated) broadcast({ type: 'profile.updated', profile: updated });
   updated ? json(res, 200, updated) : json(res, 404, { error: 'not found' });
 });
 

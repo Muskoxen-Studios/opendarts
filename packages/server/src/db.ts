@@ -117,6 +117,7 @@ function migrate(db: DatabaseSync): void {
   `);
 
   addColumnIfMissing(db, 'profiles', 'email', 'TEXT');
+  addColumnIfMissing(db, 'profiles', 'phonetic_name', 'TEXT');
 }
 
 /** Additive migration for databases created before a column existed. */
