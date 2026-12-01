@@ -17,6 +17,24 @@ function setup() {
 }
 
 describe('bull-off board routing', () => {
+  it('automatically presents the full order only after the final physical dart is removed', () => {
+    const { db, manager, players } = setup();
+    manager.startBullOff(players);
+    for (const [index, label] of ['D20', 'BULL'].entries()) {
+      const shot = dart(label); shot.source = 'board';
+      manager.onBoardEvent({ type: 'throw.detected', throw: shot });
+      manager.onBoardEvent({ type: 'takeout.started' });
+      expect(manager.bullOff).toMatchObject({ complete: false, awaitingTakeout: true, activePlayerId: players[index]!.id });
+      manager.onBoardEvent({ type: 'takeout.completed' });
+      if (index === 0) expect(manager.bullOff?.activePlayerId).toBe(players[1]!.id);
+    }
+    expect(manager.bullOff).toMatchObject({ complete: true, awaitingTakeout: false, activePlayerId: null,
+      groups: [[players[1]!.id], [players[0]!.id]] });
+    const complete = manager.bullOff;
+    manager.onBoardEvent({ type: 'takeout.completed' });
+    expect(manager.bullOff).toEqual(complete); db.close();
+  });
+
   it('captures real darts until takeout, ignoring extra darts and empty takeouts', () => {
     const { db, manager, players, reset } = setup();
     const session = manager.startBullOff(players);

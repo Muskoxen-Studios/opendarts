@@ -210,7 +210,14 @@ export function autodartsSource(opts: AutodartsOptions): Source {
         // board rather than just the newest one, so only emit what we have not
         // already seen. If the array shrinks, the darts were pulled out.
         // TODO(payload): confirm whether throws[] is cumulative for the turn.
-        if (throws.length < emittedThrows) {
+        if (counterResetPending && Array.isArray(data.throws) && throws.length === 0) {
+          // An empty-board reset has no count drop to consume the reset flag.
+          // Acknowledge it now so the next real dart removal is not swallowed.
+          counterResetPending = false;
+          emittedThrows = 0;
+          takeoutOpen = false;
+          clearStuck();
+        } else if (throws.length < emittedThrows) {
           emittedThrows = throws.length;
           takeoutOpen = false;
           // A reset we asked for is not a takeout: nobody pulled a dart out,
