@@ -166,6 +166,18 @@ describe('a turn', () => {
     await harness.until((e) => e.some((x) => x.type === 'takeout.completed'));
   });
 
+  it('recognises each single-dart removal after resetting an empty board', async () => {
+    const { fake, harness } = await connect();
+    for (const [index, segment] of ['D20', 'BULL', 'S1'].entries()) {
+      source?.noteCounterReset?.();
+      await fetch(`${fake.url}/api/reset`, { method: 'POST' });
+      await post(`${fake.url}/sim/turn`, { segments: [segment] });
+      await harness.until(events => events.filter(e => e.type === 'takeout.completed').length === index + 1);
+      expect(throwsOf(harness.events)).toHaveLength(index + 1);
+    }
+    expect(harness.events.filter(e => e.type === 'takeout.completed')).toHaveLength(3);
+  });
+
   it('scores every ring the board can report', async () => {
     const { fake, harness } = await connect();
     await post(`${fake.url}/sim/turn`, { segments: ['BULL', '25', 'MISS'] });

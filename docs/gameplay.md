@@ -27,7 +27,10 @@ nearest tenth of a millimetre. A bounce-out without a position is retried.
 These rules follow the usual [throw for bull](https://docs.autodarts.com/getting-started/first-game/)
 and [reverse-order rethrow](https://www.ndfpdarts.com/ndfp-manual_rule_book.html) conventions.
 
-Real-board input holds one dart for the current player until takeout. Extra
+Real-board input holds one dart for the current player until takeout. Pulling
+that dart automatically advances to the next player or tied rethrow. After the
+last removal, a confirmation dialog shows the complete numbered throwing order
+and who starts; **Use this order** applies it. Extra
 detections while it is held are ignored. If takeout gets stuck, clear the board
 and choose **Dart removed**. The virtual board works through the simulator.
 **Undo last dart** also works after a handover, tie-break or final result;

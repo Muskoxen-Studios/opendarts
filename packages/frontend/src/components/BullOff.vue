@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, type DeepReadonly } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, type DeepReadonly } from 'vue';
 import type { BullOffCommand, BullOffView, Coords, Segment } from '@darts/schema';
 import { api, store } from '../store.ts';
 import Dartboard from './Dartboard.vue';
@@ -8,6 +8,7 @@ import PlayerAvatar from './PlayerAvatar.vue';
 const props = defineProps<{ session: DeepReadonly<BullOffView>; applying?: boolean }>();
 const emit = defineEmits<{ (e: 'finish', id: string): void }>();
 const sheet = ref<HTMLElement | null>(null);
+const confirmOrder = ref<HTMLButtonElement | null>(null);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const distance = ref<number | null>(null);
@@ -22,6 +23,10 @@ const marks = computed(() => {
 const priorFocus = document.activeElement as HTMLElement | null;
 onMounted(() => sheet.value?.focus());
 onUnmounted(() => { if (priorFocus?.isConnected) priorFocus.focus(); });
+watch(() => props.session.complete, async complete => {
+  await nextTick();
+  (complete ? confirmOrder.value : sheet.value)?.focus();
+});
 
 async function act(command: BullOffCommand): Promise<void> {
   busy.value = true;
@@ -59,17 +64,17 @@ async function trapFocus(event: KeyboardEvent): Promise<void> {
 <template>
   <Teleport to="body">
     <div class="bull-off-overlay">
-      <section ref="sheet" class="bull-off" role="dialog" aria-modal="true" aria-labelledby="bull-off-title" tabindex="-1" @keydown="trapFocus" @keydown.esc.prevent="!busy && !applying && act({ type: 'CANCEL' })">
-        <header><div><h2 id="bull-off-title">Bull-off</h2><p>One dart each · closest to bull starts</p></div><button :disabled="busy || applying" @click="act({ type: 'CANCEL' })">Cancel</button></header>
+      <section ref="sheet" class="bull-off" :class="{ confirmation: session.complete }" role="dialog" aria-modal="true" aria-labelledby="bull-off-title" tabindex="-1" @keydown="trapFocus" @keydown.esc.prevent="!busy && !applying && act({ type: 'CANCEL' })">
+        <header><div><h2 id="bull-off-title">{{ session.complete ? 'Confirm throwing order' : 'Bull-off' }}</h2><p>{{ session.complete ? 'Review the lineup before applying it' : 'One dart each · closest to bull starts' }}</p></div><button :disabled="busy || applying" @click="act({ type: 'CANCEL' })">Cancel</button></header>
         <p v-if="!store.connected" class="error" role="alert">Connection lost. Waiting to reconnect…</p>
         <div class="bull-off-grid">
           <div>
             <p class="turn" aria-live="polite">
-              <template v-if="session.complete">Starting order decided</template>
+              <template v-if="session.complete">{{ session.players.find(p => p.id === session.groups[0]?.[0])?.name }} throws first</template>
               <template v-else-if="session.awaitingTakeout">{{ active?.name }}: remove your dart{{ session.retry ? ' and try again' : '' }}.</template>
               <template v-else><PlayerAvatar v-if="active" :player-id="active.id" />{{ active?.name }}, throw for bull<span v-if="session.round > 1"> · tie-break {{ session.round - 1 }}</span></template>
             </p>
-            <ol aria-label="Bull-off standings">
+            <ol :aria-label="session.complete ? 'Resulting throwing order' : 'Bull-off standings'">
               <template v-for="(group, rank) in session.groups" :key="group.join(',')">
                 <li v-for="id in group" :key="id" :class="{ active: session.activePlayerId === id }" :style="{ '--player': session.players.find(p => p.id === id)?.color }">
                   <span class="place">{{ 1 + session.groups.slice(0, rank).reduce((sum, ids) => sum + ids.length, 0) }}{{ group.length > 1 ? '=' : '.' }}</span>
@@ -79,7 +84,7 @@ async function trapFocus(event: KeyboardEvent): Promise<void> {
                 </li>
               </template>
             </ol>
-            <p class="hint">Inner bull beats outer bull. Equal bull rings or indistinguishable hits are rethrown in reverse order; only tied players throw again.</p>
+            <p v-if="!session.complete" class="hint">Inner bull beats outer bull. Equal bull rings or indistinguishable hits are rethrown in reverse order; only tied players throw again.</p>
             <div class="actions">
               <button :disabled="!ready || !session.canUndo" @click="act({ type: 'UNDO' })">Undo last dart</button>
               <button :disabled="!ready" @click="act({ type: 'RESTART' })">Restart bull-off</button>
@@ -91,9 +96,9 @@ async function trapFocus(event: KeyboardEvent): Promise<void> {
               <p class="hint">Without coordinates, hits in the same zone tie. Undo a detected dart to replace it with a measurement. Bull-off darts do not count towards scores or statistics.</p>
             </form>
             <p v-if="error" class="error" role="alert">{{ error }}</p>
-            <button v-if="session.complete" class="primary" :disabled="!ready" @click="emit('finish', session.id)">Use this order</button>
+            <button v-if="session.complete" ref="confirmOrder" class="primary" :disabled="!ready" @click="emit('finish', session.id)">Use this order</button>
           </div>
-          <div class="board-wrap"><Dartboard :highlight-numbers="session.complete ? [] : [25]" :marks="marks" :mark-color="active?.color" @throw="simulate" /><p class="hint">Use your connected board, or click the virtual board when using the simulator. Remove each dart before the next player throws.</p></div>
+          <div v-if="!session.complete" class="board-wrap"><Dartboard :highlight-numbers="[25]" :marks="marks" :mark-color="active?.color" @throw="simulate" /><p class="hint">Use your connected board, or click the virtual board when using the simulator. Remove each dart before the next player throws.</p></div>
         </div>
       </section>
     </div>
@@ -105,6 +110,7 @@ async function trapFocus(event: KeyboardEvent): Promise<void> {
 .bull-off { width: min(1040px, 100%); box-sizing: border-box; background: var(--ui-surface-deep); border: 1px solid var(--ui-border); border-radius: 16px; padding: 1rem; color: var(--ui-text); }
 header { display: flex; justify-content: space-between; gap: 1rem; align-items: center; margin-bottom: 1rem; }h2, p { margin: 0; }header p, .hint { color: var(--ui-muted); font-size: .82rem; line-height: 1.5; }
 .bull-off-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; }.turn { font-size: 1.2rem; font-weight: 650; min-height: 3rem; }
+.bull-off.confirmation { max-width: 560px; }.confirmation .bull-off-grid { grid-template-columns: minmax(0, 1fr); }
 ol { list-style: none; padding: 0; display: grid; gap: .45rem; }li { display: flex; align-items: center; gap: .5rem; padding: .65rem; border: 2px solid transparent; border-radius: 9px; background: var(--ui-surface); }li.active { border-color: var(--player); }.place { width: 2rem; flex-shrink: 0; }.result { margin-left: auto; text-align: right; }.result small { display: block; color: var(--ui-muted); font-size: .7rem; }li strong { overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0; }button, input { font: inherit; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-surface); color: var(--ui-text); padding: .5rem .65rem; }button { cursor: pointer; }button:disabled { opacity: .45; cursor: not-allowed; }button:focus-visible, input:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 form { display: grid; gap: .4rem; margin-top: 1rem; }.measurement { display: flex; gap: .4rem; }.measurement input { min-width: 0; width: 8rem; }label { font-size: .85rem; }.primary { background: var(--ui-accent); color: #062337; margin-top: 1rem; font-weight: 700; }.error { color: var(--ui-danger); margin-top: .7rem; }.board-wrap { min-width: 0; }.board-wrap .board { width: 100%; max-height: 65vh; }.board-wrap .hint { text-align: center; }
