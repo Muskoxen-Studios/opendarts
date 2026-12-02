@@ -24,9 +24,8 @@ directories:
 # cannot read out of an asar archive. Everything must exist as plain files.
 asar: false
 
-# Nothing here is a native module -- persistence is node:sqlite, which is part
-# of Node itself -- so there is nothing to rebuild, and letting electron-builder
-# try only invites a toolchain failure on a clean CI runner.
+# Sherpa-ONNX ships platform-specific N-API binaries for the standalone Node
+# backend. Electron's runtime does not load them.
 npmRebuild: false
 nodeGypRebuild: false
 

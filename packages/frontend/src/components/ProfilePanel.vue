@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import PlayerAvatar from './PlayerAvatar.vue';
+import { announcementVoiceWarning, previewPlayerTurn, voiceSupported } from '../audio.ts';
 import { ref } from 'vue';
 import Heatmap from './Heatmap.vue';
 import { api, store, type AchievementView, type Heatmap as HeatmapData, type Profile } from '../store.ts';
@@ -80,12 +81,14 @@ const editing = ref<string | null>(null);
 const draftName = ref('');
 const draftColor = ref('');
 const draftEmail = ref('');
+const draftPhoneticName = ref('');
 
 function startEdit(p: Profile): void {
   editing.value = p.id;
   draftName.value = p.name;
   draftColor.value = p.color;
   draftEmail.value = p.email ?? '';
+  draftPhoneticName.value = p.phoneticName ?? '';
 }
 
 function cancelEdit(): void {
@@ -95,7 +98,7 @@ function cancelEdit(): void {
 async function saveEdit(id: string): Promise<void> {
   const name = draftName.value.trim();
   if (!name) return;
-  await api.updateProfile(id, { name, color: draftColor.value, email: draftEmail.value.trim() || null });
+  await api.updateProfile(id, { name, color: draftColor.value, email: draftEmail.value.trim() || null, phoneticName: draftPhoneticName.value.trim() || null });
   editing.value = null;
   await api.loadProfiles();
 }
@@ -192,6 +195,16 @@ const HEADLINE: Array<[string, string]> = [
             <input v-model="draftEmail" type="email" maxlength="254" autocomplete="off"
               placeholder="player@example.com" @keyup.escape="cancelEdit" />
           </label>
+          <label>
+            Phonetic name (optional)
+            <input v-model="draftPhoneticName" maxlength="100" autocomplete="off"
+              placeholder="How your name should sound" @keyup.escape="cancelEdit" />
+            <small>Leave blank to announce your player handle.</small>
+          </label>
+          <button class="ghost" type="button" :disabled="!voiceSupported || !draftName.trim()"
+            @click="previewPlayerTurn(draftName, draftPhoneticName)">Test pronunciation</button>
+          <span v-if="!voiceSupported">Speech is unavailable in this browser.</span>
+          <span v-if="announcementVoiceWarning" role="status">{{ announcementVoiceWarning }}</span>
           <div class="swatches">
             <button
               v-for="c in PALETTE"
@@ -294,6 +307,10 @@ input {
 .edit:hover { color: var(--ui-accent); }
 
 .head.editing { gap: 0.5rem; flex-wrap: wrap; }
+.editing label { display: flex; flex-direction: column; gap: 0.35rem; flex: 1 1 16rem; min-width: 0; font-size: 0.85rem; }
+.editing label input { flex: none; min-width: 0; }
+.editing small { color: var(--ui-muted); }
+.ghost:disabled { opacity: 0.45; cursor: not-allowed; }
 .edit-name {
   flex: 1 1 8rem; background: var(--ui-surface-deep); border: 1px solid var(--ui-border);
   color: var(--ui-text); border-radius: 6px; padding: 0.35rem 0.55rem; font: inherit;

@@ -125,6 +125,19 @@ describe('training game persistence and reports', () => {
 });
 
 describe('profiles', () => {
+  it('persists, preserves and clears an optional phonetic name', () => {
+    const player = store.createProfile('Alice');
+    expect(player.phoneticName).toBeNull();
+    store.updateProfile(player.id, { phoneticName: '  Ah-lees  ' });
+    expect(new Store(db).getProfile(player.id)?.phoneticName).toBe('Ah-lees');
+    store.updateProfile(player.id, { name: 'Alicia', email: 'alice@example.com' });
+    expect(store.listProfiles()[0]).toMatchObject({ name: 'Alicia', phoneticName: 'Ah-lees', email: 'alice@example.com' });
+    store.updateProfile(player.id, { phoneticName: '  ' });
+    expect(store.getProfile(player.id)?.phoneticName).toBeNull();
+    store.updateProfile(player.id, { phoneticName: 'Alice' });
+    store.updateProfile(player.id, { phoneticName: null });
+    expect(store.getProfile(player.id)?.phoneticName).toBeNull();
+  });
   it('persists, preserves and clears an optional email address', () => {
     const player = store.createProfile('Alice');
     expect(player.email).toBeNull();

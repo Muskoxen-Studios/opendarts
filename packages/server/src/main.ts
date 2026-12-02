@@ -21,6 +21,7 @@ import { resolveStatic, sendStatic } from './static.ts';
 import { Store } from './store.ts';
 import { gravatarUrl, gravatarImage } from './gravatar.ts';
 import { MAX_RENDER_BODY, proxyNative } from './nativeProxy.ts';
+import { parseSpeechRequest, synthesizeSpeech } from './speech.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 /**
@@ -114,6 +115,20 @@ async function readBody(req: IncomingMessage, limit = Infinity): Promise<unknown
   }
 }
 
+route('POST', '/api/speech', async (_req, res, _params, body) => {
+  const speech = parseSpeechRequest(body);
+  if (!speech) return json(res, 400, { error: 'Invalid speech request' });
+  let audio: Buffer | null;
+  try {
+    audio = await synthesizeSpeech(speech);
+  } catch {
+    return json(res, 503, { error: 'Kokoro speech is unavailable' });
+  }
+  if (!audio) return json(res, 503, { error: 'Kokoro speech is busy' });
+  res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': audio.length, 'cache-control': 'no-store' });
+  res.end(audio);
+});
+
 // -- profiles ---------------------------------------------------------------
 
 // Serve images through our origin so desktop CSP and offline fallback work alike.
@@ -159,7 +174,16 @@ route('PATCH', '/api/profiles/:id', (_req, res, params, body) => {
     }
     patch.email = email || null;
   }
+  if ('phoneticName' in b) {
+    if (b.phoneticName !== null && typeof b.phoneticName !== 'string') {
+      return json(res, 400, { error: 'phoneticName must be a string or null' });
+    }
+    const phoneticName = typeof b.phoneticName === 'string' ? b.phoneticName.trim() : '';
+    if (phoneticName.length > 100) return json(res, 400, { error: 'Phonetic name must be at most 100 characters' });
+    patch.phoneticName = phoneticName || null;
+  }
   const updated = store.updateProfile(params.id ?? '', patch);
+  if (updated) broadcast({ type: 'profile.updated', profile: updated });
   updated ? json(res, 200, updated) : json(res, 404, { error: 'not found' });
 });
 
@@ -649,8 +673,9 @@ const server = createServer(async (req, res) => {
     });
     const renderUpload = ['/api/native/render/configure', '/api/native/render/frames'].includes(url.pathname);
     const limit = renderUpload ? MAX_RENDER_BODY : (url.pathname === '/api/native/render/reset' || (url.pathname.startsWith('/api/native/calibration/') || url.pathname.startsWith('/api/native/usb/'))) ? 4096 : Infinity;
-    const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req, limit);
-    if (body === BODY_TOO_LARGE) return json(res, 413, { error: 'render body too large' });
+    const speechRequest = url.pathname === '/api/speech';
+    const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req, speechRequest ? 2048 : limit);
+    if (body === BODY_TOO_LARGE) return json(res, 413, { error: speechRequest ? 'Speech body too large' : 'render body too large' });
     if (body === null) return json(res, 400, { error: 'invalid JSON body' });
     try {
       await r.handler(req, res, params, body);

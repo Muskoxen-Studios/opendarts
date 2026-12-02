@@ -26,7 +26,8 @@ the bridge; they talk over a websocket.
 
 Node 24+ runs the TypeScript sources directly via type stripping, so the backend
 has **no build step**. Persistence uses `node:sqlite`, built into Node, so there
-is no native module to compile.
+is no database module to compile. Kokoro speech uses the prebuilt Sherpa-ONNX
+Node addon.
 
 ## Running it
 
@@ -54,6 +55,20 @@ For a desktop development window (also requires Python 3.10+ for its managed det
 npm run build
 npm run dev:desktop
 ```
+
+### Kokoro announcement voices
+
+Run `npm run voices:setup` once for a checkout to enable George and Bella in
+local development. It verifies and extracts the Kokoro v1.0 INT8 model (126 MiB
+download) under `build/`. The desktop packaging script and Docker build run
+the same setup automatically. Synthesis runs on the OpenDarts server, and the
+browser plays the audio through Web Audio.
+
+The model archive includes its license. Sherpa-ONNX 1.13.8 uses eSpeak NG via
+piper-phonemize to pronounce arbitrary player names.
+[Kokoro model](https://huggingface.co/hexgrad/Kokoro-82M) ·
+[Sherpa-ONNX source](https://github.com/k2-fsa/sherpa-onnx/tree/v1.13.8) ·
+[eSpeak NG and piper-phonemize source revisions](https://github.com/k2-fsa/sherpa-onnx/tree/v1.13.8/cmake)
 
 ### Event sources
 

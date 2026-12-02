@@ -2,7 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import BoardControls from './BoardControls.vue';
 import NativeDetector from './NativeDetector.vue';
-import { audioSettings, effectsSupported, previewAudio, saveAudio, voiceSupported } from '../audio.ts';
+import { announcementVoices, announcementVoiceWarning, audioSettings, effectsSupported, previewAudio, saveAudio,
+  voiceSupported, type AnnouncementVoice } from '../audio.ts';
 import { api, pushToast, type EffectLevel, type Settings, type SourceConfig } from '../store.ts';
 
 const settings = ref<Settings | null>(null);
@@ -237,12 +238,21 @@ async function recompute(): Promise<void> {
     <div class="group">
       <h3>Sounds &amp; voice</h3>
       <p class="hint">Audio is off by default. These preferences apply to this browser only.</p>
+      <label class="row">
+        <span>Announcement voice</span>
+        <select class="wide-select" :value="audioSettings.announcementVoice"
+          @change="saveAudio({ announcementVoice: ($event.target as HTMLSelectElement).value as AnnouncementVoice })">
+          <option v-for="(label, voice) in announcementVoices" :key="voice" :value="voice"
+            :disabled="voice !== 'system' && !effectsSupported">{{ label }}</option>
+        </select>
+      </label>
       <label class="toggle">
         <input type="checkbox" :checked="audioSettings.voice" :disabled="!voiceSupported"
           @change="saveAudio({ voice: ($event.target as HTMLInputElement).checked })" />
         <span>Announce turn scores, misses, Gotcha knockbacks, Golf targets, X01 checkout requirements, busts and wins</span>
       </label>
       <p v-if="!voiceSupported" class="hint">Speech is unavailable in this browser.</p>
+      <p v-if="announcementVoiceWarning" class="hint" role="status">{{ announcementVoiceWarning }}</p>
       <label class="toggle">
         <input type="checkbox" :checked="audioSettings.effects" :disabled="!effectsSupported"
           @change="saveAudio({ effects: ($event.target as HTMLInputElement).checked })" />
@@ -255,7 +265,7 @@ async function recompute(): Promise<void> {
           :value="audioSettings.volume" @input="saveAudio({ volume: Number(($event.target as HTMLInputElement).value) })" />
       </label>
       <button class="secondary" :disabled="!audioSettings.voice && !audioSettings.effects" @click="previewAudio">Test audio</button>
-      <p class="hint">Voice uses your system's English speech voice. Click or press a key in the app after opening it to allow audio.</p>
+      <p class="hint">Kokoro voices run on the OpenDarts server. Click or press a key in the app after opening it to allow audio.</p>
     </div>
 
     <div class="group">

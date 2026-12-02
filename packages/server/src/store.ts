@@ -42,6 +42,7 @@ export interface Profile {
   color: string;
   avatar: string | null;
   email: string | null;
+  phoneticName: string | null;
   createdAt: string;
 }
 
@@ -80,7 +81,7 @@ export class Store {
   listProfiles(): Profile[] {
     const rows = this.db
       .prepare(
-        `SELECT id, name, color, avatar, email, created_at FROM profiles
+        `SELECT id, name, color, avatar, email, phonetic_name, created_at FROM profiles
          WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE`,
       )
       .all() as Array<Record<string, unknown>>;
@@ -89,7 +90,7 @@ export class Store {
 
   getProfile(id: string): Profile | null {
     const row = this.db
-      .prepare(`SELECT id, name, color, avatar, email, created_at FROM profiles WHERE id = ?`)
+      .prepare(`SELECT id, name, color, avatar, email, phonetic_name, created_at FROM profiles WHERE id = ?`)
       .get(id) as Record<string, unknown> | undefined;
     return row ? toProfile(row) : null;
   }
@@ -101,6 +102,7 @@ export class Store {
       color,
       avatar,
       email: null,
+      phoneticName: null,
       createdAt: new Date().toISOString(),
     };
     this.db
@@ -111,13 +113,13 @@ export class Store {
     return profile;
   }
 
-  updateProfile(id: string, patch: Partial<Pick<Profile, 'name' | 'color' | 'avatar' | 'email'>>): Profile | null {
+  updateProfile(id: string, patch: Partial<Pick<Profile, 'name' | 'color' | 'avatar' | 'email' | 'phoneticName'>>): Profile | null {
     const existing = this.getProfile(id);
     if (!existing) return null;
     const next = { ...existing, ...patch };
     this.db
-      .prepare(`UPDATE profiles SET name = ?, color = ?, avatar = CASE WHEN ? THEN ? ELSE avatar END, email = ? WHERE id = ?`)
-      .run(next.name, next.color, Number('avatar' in patch), patch.avatar ?? null, next.email, id);
+      .prepare(`UPDATE profiles SET name = ?, color = ?, avatar = CASE WHEN ? THEN ? ELSE avatar END, email = ?, phonetic_name = ? WHERE id = ?`)
+      .run(next.name, next.color, Number('avatar' in patch), patch.avatar ?? null, next.email, next.phoneticName?.trim() || null, id);
     return this.getProfile(id);
   }
 
@@ -683,6 +685,7 @@ function toProfile(row: Record<string, unknown>): Profile {
     color: String(row.color),
     avatar: gravatarUrl(row.email ? String(row.email) : null) ?? (row.avatar ? String(row.avatar) : null),
     email: row.email ? String(row.email) : null,
+    phoneticName: row.phonetic_name ? String(row.phonetic_name) : null,
     createdAt: String(row.created_at),
   };
 }

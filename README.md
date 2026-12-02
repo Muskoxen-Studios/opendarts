@@ -28,8 +28,8 @@ Board Manager; no Autodarts cloud game service or account is required.
   winning-turn replay and one-click play again.
 - **Leaderboards and achievements** — seasonal standings with archived seasons,
   achievement progress and optional unlock celebrations.
-- **Sounds and voice** — optional score announcements, checkout calls and sound
-  effects, with volume and animation controls.
+- **Sounds and voice** — optional score announcements and checkout calls with
+  Kokoro George, Kokoro Bella or the system voice, plus sound effects and volume control.
 - **Board controls** — start or stop detection, reset and calibrate from the app.
 - **Local network play** — open the same scoreboard on a phone or tablet beside
   the board. Profiles and match data stay in your local SQLite database.
