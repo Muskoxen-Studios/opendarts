@@ -11,6 +11,6 @@
     "@darts/schema": "*",
     "@darts/stats": "*",
     "sherpa-onnx-node": "1.13.8",
-    "ws": "^8.22.2"
+    "ws": "^8.23.1"
   }
 }
