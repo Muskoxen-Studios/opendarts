@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.10.0](https://github.com/Muskoxen-Studios/opendarts/compare/v0.9.2...v0.10.0) (2026-12-03)
+
+
+### Features
+
+* improve turn announcements with phonetic names and Kokoro voices ([#68](https://github.com/Muskoxen-Studios/opendarts/issues/68)) ([06bd913](https://github.com/Muskoxen-Studios/opendarts/commit/06bd913264d2c99746606e5153892c95f2275c33))
+
+
+### Bug Fixes
+
+* advance bull-off after dart removal and confirm order ([#66](https://github.com/Muskoxen-Studios/opendarts/issues/66)) ([c751d40](https://github.com/Muskoxen-Studios/opendarts/commit/c751d40be1b4ca69a8d8c2e19fa984e985353568))
+* **deps:** bump the minor-and-patch group across 1 directory with 5 updates ([#70](https://github.com/Muskoxen-Studios/opendarts/issues/70)) ([4697516](https://github.com/Muskoxen-Studios/opendarts/commit/469751640a3537f880e45d4395ddf5a121ec9344))
+
 ## [0.9.2](https://github.com/Muskoxen-Studios/opendarts/compare/v0.9.1...v0.9.2) (2026-11-18)
 
 
