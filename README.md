@@ -161,3 +161,5 @@ shared for others to use. Maintenance is best effort; bug reports are welcome
 in [GitHub Issues](https://github.com/Muskoxen-Studios/opendarts/issues).
 
 This project is not affiliated with or endorsed by Autodarts.
+
+Openhands works!
